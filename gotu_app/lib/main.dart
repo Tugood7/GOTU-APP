@@ -134,7 +134,7 @@ class WelcomeOnboardingPage extends StatelessWidget {
                     Navigator.pushReplacement(
                       context,
                       PageRouteBuilder(
-                        pageBuilder: (context, animation, secondaryAnimation) => MainLayoutPage(
+                        pageBuilder: (context, animation, secondaryAnimation) => LoginPage(
                           themeMode: themeMode,
                           onToggleTheme: onToggleTheme,
                         ),
@@ -172,14 +172,366 @@ class WelcomeOnboardingPage extends StatelessWidget {
   }
 }
 
+class LoginPage extends StatefulWidget {
+  final ThemeMode themeMode;
+  final VoidCallback onToggleTheme;
+
+  const LoginPage({
+    super.key,
+    required this.themeMode,
+    required this.onToggleTheme,
+  });
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final _phoneController = TextEditingController();
+  final _nameController = TextEditingController();
+  bool _isLoading = false;
+  bool _showOtpOverlay = false;
+  final List<TextEditingController> _otpControllers = List.generate(4, (_) => TextEditingController());
+  final List<FocusNode> _otpFocusNodes = List.generate(4, (_) => FocusNode());
+  int _countdown = 30;
+  Timer? _countdownTimer;
+
+  void _startTimer() {
+    setState(() {
+      _countdown = 30;
+    });
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_countdown == 0) {
+        timer.cancel();
+      } else {
+        setState(() {
+          _countdown--;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    _phoneController.dispose();
+    _nameController.dispose();
+    for (var controller in _otpControllers) {
+      controller.dispose();
+    }
+    for (var node in _otpFocusNodes) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+
+  void _requestOtp() {
+    final phone = _phoneController.text.trim();
+    if (phone.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nomor telepon tidak valid (min. 8 digit)'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+    });
+
+    Timer(const Duration(milliseconds: 1000), () {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _showOtpOverlay = true;
+      });
+      _startTimer();
+    });
+  }
+
+  void _verifyOtp() {
+    String otp = _otpControllers.map((c) => c.text).join();
+    if (otp.length < 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Kode OTP harus 4 digit'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    Timer(const Duration(milliseconds: 1200), () {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      final enteredName = _nameController.text.trim();
+      final finalName = enteredName.isNotEmpty ? enteredName : 'Pelanggan GoTu';
+      final finalPhone = '+62 ${_phoneController.text.trim()}';
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => MainLayoutPage(
+            themeMode: widget.themeMode,
+            onToggleTheme: widget.onToggleTheme,
+            initialUserName: finalName,
+            initialPhoneNumber: finalPhone,
+          ),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    return Scaffold(
+      backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+      body: Stack(
+        children: [
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 40.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'GoTu',
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF09A53E),
+                          fontFamily: 'Outfit',
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(widget.themeMode == ThemeMode.dark ? Icons.dark_mode : Icons.light_mode),
+                        onPressed: widget.onToggleTheme,
+                      )
+                    ],
+                  ),
+                  const SizedBox(height: 40),
+                  const Text(
+                    'Selamat Datang!',
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'Outfit',
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Masuk atau daftar untuk mulai memesan layanan kebersihan dan tukang terbaik.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isDark ? Colors.white70 : Colors.grey.shade600,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  const Text('Nama Lengkap', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _nameController,
+                    decoration: InputDecoration(
+                      hintText: 'Masukkan nama Anda (misal: Bagus)',
+                      prefixIcon: const Icon(Icons.person_outline, size: 20),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Nomor Telepon', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _phoneController,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      hintText: '8123456789',
+                      prefixIcon: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        margin: const EdgeInsets.only(right: 8),
+                        decoration: BoxDecoration(
+                          border: Border(right: BorderSide(color: isDark ? const Color(0xFF334155) : Colors.grey.shade300)),
+                        ),
+                        child: Text(
+                          '+62',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : Colors.black87,
+                          ),
+                        ),
+                      ),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: _isLoading ? null : _requestOtp,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF09A53E),
+                        foregroundColor: Colors.white,
+                        elevation: 2,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: _isLoading && !_showOtpOverlay
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Text(
+                              'Kirim Kode OTP',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, fontFamily: 'Outfit'),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_showOtpOverlay)
+            Container(
+              color: Colors.black54,
+              alignment: Alignment.center,
+              child: Container(
+                width: MediaQuery.of(context).size.width * 0.88,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Verifikasi OTP', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => setState(() => _showOtpOverlay = false),
+                        ),
+                      ],
+                    ),
+                    const Divider(),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Kami telah mengirimkan kode OTP ke nomor +62 ${_phoneController.text}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: List.generate(4, (index) => SizedBox(
+                        width: 50,
+                        height: 55,
+                        child: TextField(
+                          controller: _otpControllers[index],
+                          focusNode: _otpFocusNodes[index],
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                          maxLength: 1,
+                          decoration: InputDecoration(
+                            counterText: '',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: Color(0xFF09A53E), width: 2),
+                            ),
+                          ),
+                          onChanged: (val) {
+                            if (val.isNotEmpty) {
+                              if (index < 3) {
+                                _otpFocusNodes[index + 1].requestFocus();
+                              } else {
+                                _otpFocusNodes[index].unfocus();
+                              }
+                            } else {
+                              if (index > 0) {
+                                _otpFocusNodes[index - 1].requestFocus();
+                              }
+                            }
+                          },
+                        ),
+                      )),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('Simulasikan OTP: masukkan 1234 atau angka bebas', style: TextStyle(color: Colors.grey, fontSize: 10)),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _verifyOtp,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF09A53E),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('Verifikasi & Masuk', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text('Tidak menerima kode? ', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                        _countdown > 0
+                            ? Text('Kirim ulang ($_countdown detik)', style: const TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.bold))
+                            : TextButton(
+                                onPressed: _startTimer,
+                                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
+                                child: const Text(
+                                  'Kirim Ulang',
+                                  style: TextStyle(color: Color(0xFF09A53E), fontSize: 11, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class MainLayoutPage extends StatefulWidget {
   final ThemeMode themeMode;
   final VoidCallback onToggleTheme;
+  final String? initialUserName;
+  final String? initialPhoneNumber;
 
   const MainLayoutPage({
     super.key,
     required this.themeMode,
     required this.onToggleTheme,
+    this.initialUserName,
+    this.initialPhoneNumber,
   });
 
   @override
@@ -189,7 +541,9 @@ class MainLayoutPage extends StatefulWidget {
 class _MainLayoutPageState extends State<MainLayoutPage> {
   int _currentIndex = 0;
   double _walletBalance = 150000;
-  String _userName = 'Bagus Fikri';
+  late String _userName;
+  late String _phoneNumber;
+  String? _activeChatMitra;
   List<Map<String, dynamic>> _orders = [
     {
       'id': 'GT-849302',
@@ -205,6 +559,13 @@ class _MainLayoutPageState extends State<MainLayoutPage> {
       'mitraAvatar': '👨‍🔧'
     }
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _userName = widget.initialUserName ?? 'Bagus Fikri';
+    _phoneNumber = widget.initialPhoneNumber ?? '+62 812-3456-7890';
+  }
 
   void _addOrder(Map<String, dynamic> newOrder) {
     setState(() {
@@ -243,7 +604,25 @@ class _MainLayoutPageState extends State<MainLayoutPage> {
     setState(() {
       for (var order in _orders) {
         if (order['id'] == orderId) {
+          if (order['status'] == 'Dibatalkan') return;
           order['status'] = status;
+        }
+      }
+    });
+  }
+
+  void _cancelOrder(String orderId) {
+    setState(() {
+      for (var order in _orders) {
+        if (order['id'] == orderId) {
+          order['status'] = 'Dibatalkan';
+          if (order['paymentMethod'] == 'gotupay') {
+            _walletBalance += order['total'];
+            _showSnackbar('Pesanan dibatalkan. Refund saldo ${formatRupiah((order['total'] as num).toDouble())} ditambahkan.');
+          } else {
+            _showSnackbar('Pesanan dibatalkan.');
+          }
+          break;
         }
       }
     });
@@ -298,11 +677,29 @@ class _MainLayoutPageState extends State<MainLayoutPage> {
         themeMode: widget.themeMode,
         onToggleTheme: widget.onToggleTheme,
       ),
-      ActivityTab(orders: _orders),
-      ChatTab(orders: _orders),
+      ActivityTab(
+        orders: _orders,
+        onCancelOrder: _cancelOrder,
+        onNavigateToChat: (mitraName) {
+          setState(() {
+            _activeChatMitra = mitraName;
+            _currentIndex = 2; // Redirect to Chat tab
+          });
+        },
+      ),
+      ChatTab(
+        orders: _orders,
+        activeChatMitra: _activeChatMitra,
+        onChatClosed: () {
+          setState(() {
+            _activeChatMitra = null;
+          });
+        },
+      ),
       AccountTab(
         walletBalance: _walletBalance,
         userName: _userName,
+        phoneNumber: _phoneNumber,
         onNameChanged: (newName) {
           setState(() {
             _userName = newName;
@@ -321,6 +718,10 @@ class _MainLayoutPageState extends State<MainLayoutPage> {
         onTap: (index) {
           setState(() {
             _currentIndex = index;
+            // Clear active chat if navigating away from chat manually
+            if (index != 2) {
+              _activeChatMitra = null;
+            }
           });
         },
         type: BottomNavigationBarType.fixed,
@@ -1230,8 +1631,15 @@ class _BookingModalState extends State<BookingModal> {
 
 class ActivityTab extends StatelessWidget {
   final List<Map<String, dynamic>> orders;
+  final Function(String) onCancelOrder;
+  final Function(String) onNavigateToChat;
 
-  const ActivityTab({super.key, required this.orders});
+  const ActivityTab({
+    super.key,
+    required this.orders,
+    required this.onCancelOrder,
+    required this.onNavigateToChat,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1258,8 +1666,8 @@ class ActivityTab extends StatelessWidget {
           Expanded(
             child: TabBarView(
               children: [
-                _buildOrderList(ongoing, true),
-                _buildOrderList(past, false),
+                _buildOrderList(context, ongoing, true),
+                _buildOrderList(context, past, false),
               ],
             ),
           )
@@ -1268,7 +1676,60 @@ class ActivityTab extends StatelessWidget {
     );
   }
 
-  Widget _buildOrderList(List<Map<String, dynamic>> list, bool isOngoing) {
+  Color _getStatusBgColor(String status) {
+    switch (status) {
+      case 'Selesai':
+        return Colors.green.shade50;
+      case 'Dibatalkan':
+        return Colors.red.shade50;
+      case 'Mencari Mitra':
+        return Colors.blue.shade50;
+      case 'Menuju Lokasi':
+        return Colors.amber.shade50;
+      case 'Sedang Bekerja':
+        return Colors.purple.shade50;
+      default:
+        return Colors.grey.shade50;
+    }
+  }
+
+  Color _getStatusTextColor(String status) {
+    switch (status) {
+      case 'Selesai':
+        return Colors.green.shade700;
+      case 'Dibatalkan':
+        return Colors.red.shade700;
+      case 'Mencari Mitra':
+        return Colors.blue.shade700;
+      case 'Menuju Lokasi':
+        return Colors.amber.shade800;
+      case 'Sedang Bekerja':
+        return Colors.purple.shade700;
+      default:
+        return Colors.grey.shade700;
+    }
+  }
+
+  void _showOrderDetailSheet(BuildContext context, Map<String, dynamic> order) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => OrderDetailBottomSheet(
+        order: order,
+        onCancel: () {
+          Navigator.pop(context);
+          onCancelOrder(order['id']);
+        },
+        onChat: () {
+          Navigator.pop(context);
+          onNavigateToChat(order['mitra'] ?? 'Budi Santoso');
+        },
+      ),
+    );
+  }
+
+  Widget _buildOrderList(BuildContext context, List<Map<String, dynamic>> list, bool isOngoing) {
     if (list.isEmpty) {
       return const Center(child: Text('Tidak ada pesanan.', style: TextStyle(color: Colors.grey)));
     }
@@ -1277,6 +1738,8 @@ class ActivityTab extends StatelessWidget {
       itemCount: list.length,
       itemBuilder: (context, index) {
         final order = list[index];
+        final status = order['status'] ?? '';
+        
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
           elevation: 0,
@@ -1284,55 +1747,87 @@ class ActivityTab extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             side: BorderSide(color: Colors.grey.shade200),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(order['subServiceName'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: order['status'] == 'Selesai' ? Colors.green.shade50 : Colors.amber.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        order['status'] ?? '',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: order['status'] == 'Selesai' ? Colors.green : Colors.amber.shade800,
+          child: InkWell(
+            onTap: () => _showOrderDetailSheet(context, order),
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(order['subServiceName'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: _getStatusBgColor(status),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                      ),
-                    )
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text('Total: ${formatRupiah((order['total'] as num).toDouble())}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                Text('Alamat: ${order['address']}', style: const TextStyle(fontSize: 12, color: Colors.grey), maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (order['status'] != 'Mencari Mitra') ...[
+                        child: Text(
+                          status,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: _getStatusTextColor(status),
+                          ),
+                        ),
+                      )
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Total: ${formatRupiah((order['total'] as num).toDouble())}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  Text('Alamat: ${order['address']}', style: const TextStyle(fontSize: 12, color: Colors.grey), maxLines: 1, overflow: TextOverflow.ellipsis),
                   const Divider(),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+                      if (status == 'Mencari Mitra')
+                        TextButton.icon(
+                          onPressed: () => onCancelOrder(order['id']),
+                          icon: const Icon(Icons.cancel_outlined, size: 14, color: Colors.red),
+                          label: const Text('Batalkan', style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold)),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        )
+                      else
+                        Row(
+                          children: [
+                            Text(order['mitraAvatar'] ?? '👨‍🔧', style: const TextStyle(fontSize: 16)),
+                            const SizedBox(width: 6),
+                            Text(order['mitra'] ?? '', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
                       Row(
                         children: [
-                          Text(order['mitraAvatar'] ?? '👨‍🔧', style: const TextStyle(fontSize: 18)),
-                          const SizedBox(width: 8),
-                          Text(order['mitra'] ?? '', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          if (status != 'Mencari Mitra' && status != 'Dibatalkan') ...[
+                            IconButton(
+                              icon: const Icon(Icons.chat_bubble_outline, size: 16, color: Colors.teal),
+                              onPressed: () => onNavigateToChat(order['mitra'] ?? 'Budi Santoso'),
+                              constraints: const BoxConstraints(),
+                              padding: const EdgeInsets.all(6),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          TextButton(
+                            onPressed: () => _showOrderDetailSheet(context, order),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text('Lacak Detail', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0D9488))),
+                          ),
                         ],
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.chat_bubble_outline, size: 18, color: Colors.teal),
-                        onPressed: () {},
                       )
                     ],
                   )
-                ]
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -1341,19 +1836,662 @@ class ActivityTab extends StatelessWidget {
   }
 }
 
-class ChatTab extends StatelessWidget {
-  final List<Map<String, dynamic>> orders;
-  const ChatTab({super.key, required this.orders});
+class OrderDetailBottomSheet extends StatelessWidget {
+  final Map<String, dynamic> order;
+  final VoidCallback onCancel;
+  final VoidCallback onChat;
+
+  const OrderDetailBottomSheet({
+    super.key,
+    required this.order,
+    required this.onCancel,
+    required this.onChat,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return const Center(child: Text('Chat Simulator Terintegrasi'));
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final status = order['status'] ?? '';
+    final isCancelled = status == 'Dibatalkan';
+    final canCancel = status == 'Mencari Mitra' || status == 'Menuju Lokasi';
+
+    int currentStep = 0;
+    if (status == 'Mencari Mitra') currentStep = 1;
+    if (status == 'Menuju Lokasi') currentStep = 2;
+    if (status == 'Sedang Bekerja') currentStep = 3;
+    if (status == 'Selesai') currentStep = 4;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order['subServiceName'] ?? '',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Order ID: ${order['id']}',
+                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          const Divider(),
+          const SizedBox(height: 10),
+          const Text('Status Pengiriman Jasa:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(height: 16),
+          if (isCancelled) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.red.withOpacity(0.3)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.cancel, color: Colors.red, size: 24),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Pesanan Dibatalkan', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 13)),
+                        SizedBox(height: 2),
+                        Text('Pesanan telah dibatalkan oleh pelanggan. Dana (jika menggunakan GoTuPay) telah dikembalikan.', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            _buildStep(context, 'Pesanan Diterima', 'Pesanan Anda telah masuk sistem', currentStep >= 0, currentStep == 0, false),
+            _buildStep(context, 'Mencari Mitra/Teknisi', 'Mencocokkan dengan teknisi terdekat', currentStep >= 1, currentStep == 1, false),
+            _buildStep(context, 'Teknisi Menuju Lokasi', 'Teknisi (${order['mitra']}) sedang dalam perjalanan', currentStep >= 2, currentStep == 2, false),
+            _buildStep(context, 'Sedang Pengerjaan', 'Teknisi sedang melakukan servis', currentStep >= 3, currentStep == 3, false),
+            _buildStep(context, 'Selesai', 'Pekerjaan selesai & garansi 7 hari diaktifkan', currentStep >= 4, currentStep == 4, true),
+          ],
+          const SizedBox(height: 20),
+          const Divider(),
+          const SizedBox(height: 10),
+          if (status != 'Mencari Mitra') ...[
+            const Text('Teknisi Anda:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: Colors.teal.withOpacity(0.1),
+                  child: Text(order['mitraAvatar'] ?? '👨‍🔧', style: const TextStyle(fontSize: 24)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(order['mitra'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const Row(
+                        children: [
+                          Icon(Icons.star, color: Colors.amber, size: 14),
+                          SizedBox(width: 4),
+                          Text('4.9', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          SizedBox(width: 8),
+                          Text('• Jasa Terverifikasi', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (!isCancelled)
+                  IconButton(
+                    icon: const Icon(Icons.chat_bubble, color: Color(0xFF0D9488)),
+                    onPressed: onChat,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+          ],
+          const Text('Rincian Pembayaran:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(height: 10),
+          _buildInvoiceRow('Subtotal', formatRupiah((order['price'] as num).toDouble())),
+          _buildInvoiceRow('Biaya Aplikasi', 'Rp 2.000'),
+          const Divider(height: 16),
+          _buildInvoiceRow('Total Pembayaran', formatRupiah((order['total'] as num).toDouble()), isBold: true, color: const Color(0xFF0D9488)),
+          _buildInvoiceRow('Metode Pembayaran', order['paymentMethod'] == 'gotupay' ? 'GoTuPay' : 'Tunai', color: Colors.grey),
+          const SizedBox(height: 24),
+          if (canCancel)
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton(
+                onPressed: onCancel,
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: Colors.red),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Batalkan Jasa', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0D9488),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Tutup', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep(BuildContext context, String title, String desc, bool isDone, bool isCurrent, bool isLast) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isDone ? const Color(0xFF0D9488) : (isDark ? const Color(0xFF334155) : Colors.grey.shade300),
+                border: isCurrent
+                    ? Border.all(color: const Color(0xFF0D9488).withOpacity(0.3), width: 4)
+                    : null,
+              ),
+              child: isDone && !isCurrent
+                  ? const Center(child: Icon(Icons.check, size: 10, color: Colors.white))
+                  : null,
+            ),
+            if (!isLast)
+              Container(
+                width: 2,
+                height: 36,
+                color: isDone ? const Color(0xFF0D9488) : (isDark ? const Color(0xFF334155) : Colors.grey.shade300),
+              ),
+          ],
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                  color: isCurrent
+                      ? (isDark ? Colors.white : Colors.black)
+                      : (isDone ? (isDark ? Colors.grey.shade300 : Colors.grey.shade800) : Colors.grey),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                desc,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: isCurrent ? const Color(0xFF0D9488) : Colors.grey,
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInvoiceRow(String label, String val, {bool isBold = false, Color? color}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: TextStyle(fontSize: 12, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+          Text(val, style: TextStyle(fontSize: 12, fontWeight: isBold ? FontWeight.bold : FontWeight.normal, color: color)),
+        ],
+      ),
+    );
+  }
+}
+
+class ChatTab extends StatefulWidget {
+  final List<Map<String, dynamic>> orders;
+  final String? activeChatMitra;
+  final VoidCallback onChatClosed;
+
+  const ChatTab({
+    super.key,
+    required this.orders,
+    this.activeChatMitra,
+    required this.onChatClosed,
+  });
+
+  @override
+  State<ChatTab> createState() => _ChatTabState();
+}
+
+class _ChatTabState extends State<ChatTab> {
+  String? _selectedMitra;
+  final Map<String, List<Map<String, dynamic>>> _messagesByMitra = {};
+  final TextEditingController _messageController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _messagesByMitra['Budi Santoso'] = [
+      {'sender': 'mitra', 'text': 'Halo kak, saya Budi teknisi GoTu. Saya sedang menuju ke lokasi Anda.', 'time': '14:02'},
+      {'sender': 'user', 'text': 'Baik pak, hati-hati di jalan ya.', 'time': '14:03'},
+    ];
+    _messagesByMitra['Siti Aminah'] = [
+      {'sender': 'mitra', 'text': 'Halo kak, pembersihan untuk besok pagi jam 9 ya.', 'time': 'Kemarin'},
+      {'sender': 'user', 'text': 'Iya betul mba.', 'time': 'Kemarin'},
+    ];
+  }
+
+  @override
+  void didUpdateWidget(ChatTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activeChatMitra != null && widget.activeChatMitra != _selectedMitra) {
+      setState(() {
+        _selectedMitra = widget.activeChatMitra;
+      });
+      _scrollToBottom();
+    }
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  void _sendMessage() {
+    final text = _messageController.text.trim();
+    if (text.isEmpty || _selectedMitra == null) return;
+
+    final now = DateTime.now();
+    final timeStr = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
+
+    setState(() {
+      _messagesByMitra.putIfAbsent(_selectedMitra!, () => []).add({
+        'sender': 'user',
+        'text': text,
+        'time': timeStr,
+      });
+      _messageController.clear();
+    });
+    _scrollToBottom();
+
+    _triggerAutoReply(_selectedMitra!, text);
+  }
+
+  void _triggerAutoReply(String mitraName, String userMessage) {
+    Timer(const Duration(milliseconds: 1500), () {
+      if (!mounted || _selectedMitra != mitraName) return;
+
+      final now = DateTime.now();
+      final timeStr = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
+
+      String replyText = "Baik kak, pesan Anda telah diterima.";
+      final msgLower = userMessage.toLowerCase();
+      if (msgLower.contains('di mana') || msgLower.contains('posisi') || msgLower.contains('lokasi')) {
+        replyText = "Saya sudah di dekat lokasi Kak, sekitar 5 menit lagi sampai.";
+      } else if (msgLower.contains('ac') || msgLower.contains('dingin') || msgLower.contains('bocor')) {
+        replyText = "Siap kak, nanti saya siapkan peralatan untuk servis dan pengerjaan.";
+      } else if (msgLower.contains('alamat') || msgLower.contains('rumah') || msgLower.contains('nomor')) {
+        replyText = "Oke kak, patokannya sudah sesuai dengan map GPS yang tertera.";
+      } else if (msgLower.contains('siap') || msgLower.contains('oke') || msgLower.contains('ok')) {
+        replyText = "Siap, terima kasih banyak kak!";
+      } else if (msgLower.contains('halo') || msgLower.contains('p') || msgLower.contains('pagi') || msgLower.contains('siang') || msgLower.contains('sore')) {
+        replyText = "Halo kak! Ada yang bisa saya bantu terkait pengerjaan jasanya?";
+      }
+
+      setState(() {
+        _messagesByMitra.putIfAbsent(mitraName, () => []).add({
+          'sender': 'mitra',
+          'text': replyText,
+          'time': timeStr,
+        });
+      });
+      _scrollToBottom();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (_selectedMitra != null) {
+      return _buildChatRoom(isDark);
+    }
+
+    final List<Map<String, dynamic>> activeChats = [];
+    activeChats.add({
+      'name': 'Budi Santoso',
+      'avatar': '👨‍🔧',
+      'specialty': 'Servis AC & Elektronik',
+      'lastMessage': _messagesByMitra['Budi Santoso']?.last['text'] ?? 'Mulai chat dengan teknisi.',
+      'time': '14:03',
+      'status': 'Online',
+    });
+
+    activeChats.add({
+      'name': 'Siti Aminah',
+      'avatar': '👩‍🔧',
+      'specialty': 'Cleaning Specialist',
+      'lastMessage': _messagesByMitra['Siti Aminah']?.last['text'] ?? 'Mulai chat.',
+      'time': 'Kemarin',
+      'status': 'Offline',
+    });
+
+    for (var order in widget.orders) {
+      final mName = order['mitra'] ?? '';
+      if (mName.isNotEmpty && mName != 'Budi Santoso' && mName != 'Siti Aminah') {
+        final lastMsg = _messagesByMitra[mName]?.last['text'] ?? 'Menunggu konfirmasi teknisi.';
+        activeChats.add({
+          'name': mName,
+          'avatar': order['mitraAvatar'] ?? '👨‍🔧',
+          'specialty': order['serviceName'] ?? 'Mitra Jasa',
+          'lastMessage': lastMsg,
+          'time': 'Baru saja',
+          'status': 'Online',
+        });
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.all(16.0),
+          child: Text('Kotak Masuk', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        ),
+        Expanded(
+          child: activeChats.isEmpty
+              ? const Center(child: Text('Belum ada percakapan aktif.', style: TextStyle(color: Colors.grey)))
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: activeChats.length,
+                  separatorBuilder: (context, index) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final chat = activeChats[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: () {
+                        setState(() {
+                          _selectedMitra = chat['name'];
+                        });
+                        _scrollToBottom();
+                      },
+                      leading: CircleAvatar(
+                        radius: 24,
+                        backgroundColor: Colors.teal.withOpacity(0.1),
+                        child: Text(chat['avatar'] ?? '👨‍🔧', style: const TextStyle(fontSize: 24)),
+                      ),
+                      title: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(chat['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          Text(chat['time'] ?? '', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                        ],
+                      ),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 4.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              chat['lastMessage'] ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: isDark ? Colors.white70 : Colors.grey.shade600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              chat['status'] ?? 'Offline',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                                color: chat['status'] == 'Online' ? Colors.green : Colors.grey,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChatRoom(bool isDark) {
+    final name = _selectedMitra!;
+    final list = _messagesByMitra[name] ?? [];
+
+    return PopScope(
+      canPop: false,
+      onPopInvoked: (didPop) {
+        if (didPop) return;
+        setState(() {
+          _selectedMitra = null;
+        });
+        widget.onChatClosed();
+      },
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                )
+              ],
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () {
+                    setState(() {
+                      _selectedMitra = null;
+                    });
+                    widget.onChatClosed();
+                  },
+                ),
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: Colors.teal.withOpacity(0.1),
+                  child: Text(name == 'Siti Aminah' ? '👩‍🔧' : '👨‍🔧', style: const TextStyle(fontSize: 20)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: Colors.green,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text('Online • Sedang Bekerja', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Container(
+              color: isDark ? const Color(0xFF0F172A) : Colors.grey.shade50,
+              child: ListView.builder(
+                controller: _scrollController,
+                padding: const EdgeInsets.all(16),
+                itemCount: list.length,
+                itemBuilder: (context, index) {
+                  final msg = list[index];
+                  final isMe = msg['sender'] == 'user';
+                  return Align(
+                    alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+                      decoration: BoxDecoration(
+                        color: isMe
+                            ? const Color(0xFF0D9488)
+                            : (isDark ? const Color(0xFF1E293B) : Colors.white),
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(16),
+                          topRight: const Radius.circular(16),
+                          bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
+                          bottomRight: isMe ? Radius.zero : const Radius.circular(16),
+                        ),
+                        boxShadow: [
+                          if (!isMe)
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.04),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            msg['text'] ?? '',
+                            style: TextStyle(
+                              color: isMe ? Colors.white : (isDark ? Colors.white : Colors.black87),
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Align(
+                            alignment: Alignment.bottomRight,
+                            child: Text(
+                              msg['time'] ?? '',
+                              style: TextStyle(
+                                color: isMe ? Colors.white70 : Colors.grey,
+                                fontSize: 9,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _messageController,
+                    decoration: InputDecoration(
+                      hintText: 'Tulis pesan...',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: BorderSide.none,
+                      ),
+                      fillColor: isDark ? const Color(0xFF0F172A) : Colors.grey.shade100,
+                      filled: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    ),
+                    onSubmitted: (_) => _sendMessage(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CircleAvatar(
+                  backgroundColor: const Color(0xFF0D9488),
+                  child: IconButton(
+                    icon: const Icon(Icons.send, color: Colors.white, size: 18),
+                    onPressed: _sendMessage,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
 class AccountTab extends StatelessWidget {
   final double walletBalance;
   final String userName;
+  final String phoneNumber;
   final Function(String) onNameChanged;
   final VoidCallback onTopUp;
   final ThemeMode themeMode;
@@ -1363,6 +2501,7 @@ class AccountTab extends StatelessWidget {
     super.key,
     required this.walletBalance,
     required this.userName,
+    required this.phoneNumber,
     required this.onNameChanged,
     required this.onTopUp,
     required this.themeMode,
@@ -1407,7 +2546,7 @@ class AccountTab extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const Text('+62 812-3456-7890', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                    Text(phoneNumber, style: const TextStyle(fontSize: 12, color: Colors.grey)),
                   ],
                 ),
               )
