@@ -539,93 +539,135 @@ class MainLayoutPage extends StatefulWidget {
 }
 
 class _MainLayoutPageState extends State<MainLayoutPage> {
+  static const String apiUrl = 'http://192.168.32.58:3000/api';
+
   int _currentIndex = 0;
   double _walletBalance = 150000;
   late String _userName;
   late String _phoneNumber;
   String? _activeChatMitra;
-  List<Map<String, dynamic>> _orders = [
-    {
-      'id': 'GT-849302',
-      'category': 'elektronik',
-      'serviceName': 'Servis Elektronik',
-      'subServiceName': 'Cuci AC (1/2 - 2 PK)',
-      'price': 65000,
-      'total': 67000,
-      'address': 'Jl. Merdeka No. 45, Jakarta Pusat',
-      'date': '3 hari yang lalu',
-      'status': 'Selesai',
-      'mitra': 'Budi Santoso',
-      'mitraAvatar': '👨‍🔧'
-    }
-  ];
+  final List<Map<String, dynamic>> _orders = [];
+  final Map<String, String> _lastStatusMap = {};
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
     _userName = widget.initialUserName ?? 'Bagus Fikri';
     _phoneNumber = widget.initialPhoneNumber ?? '+62 812-3456-7890';
+    _fetchData();
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
+      _fetchData();
+    });
   }
 
-  void _addOrder(Map<String, dynamic> newOrder) {
-    setState(() {
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _fetchData() async {
+    try {
+      final responseOrders = await http.get(Uri.parse('$apiUrl/orders'));
+      final responseWallet = await http.get(Uri.parse('$apiUrl/wallet'));
+
+      if (responseOrders.statusCode == 200 && responseWallet.statusCode == 200) {
+        final List<dynamic> ordersData = json.decode(responseOrders.body);
+        final Map<String, dynamic> walletData = json.decode(responseWallet.body);
+
+        if (mounted) {
+          setState(() {
+            _orders.clear();
+            for (var o in ordersData) {
+              final Map<String, dynamic> order = Map<String, dynamic>.from(o);
+              _orders.add(order);
+
+              // Check for status changes to show notifications
+              final String id = order['id'];
+              final String newStatus = order['status'];
+              final String? oldStatus = _lastStatusMap[id];
+
+              if (oldStatus != null && oldStatus != newStatus) {
+                if (newStatus == 'Menuju Lokasi') {
+                  _showSnackbar('Teknisi sedang menuju lokasi Anda!');
+                } else if (newStatus == 'Sedang Bekerja') {
+                  _showSnackbar('Teknisi mulai melakukan pengerjaan.');
+                } else if (newStatus == 'Selesai') {
+                  _showSnackbar('Pekerjaan selesai! Terima kasih.');
+                }
+              }
+              _lastStatusMap[id] = newStatus;
+            }
+            _walletBalance = (walletData['customerBalance'] as num).toDouble();
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching data in Customer App: $e');
+    }
+  }
+
+  Future<void> _addOrder(Map<String, dynamic> newOrder) async {
+    try {
+      final responseOrder = await http.post(
+        Uri.parse('$apiUrl/orders'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(newOrder),
+      );
+
       if (newOrder['paymentMethod'] == 'gotupay') {
-        _walletBalance -= newOrder['total'];
+        await http.post(
+          Uri.parse('$apiUrl/wallet/customer/deduct'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({'amount': newOrder['total']}),
+        );
       }
-      _orders.insert(0, newOrder);
-      _currentIndex = 1; // Redirect to Activity tab
-    });
-    
-    // Simulate auto progression since local in-memory
-    _simulateOrderProgression(newOrder['id']);
-  }
 
-  void _simulateOrderProgression(String orderId) {
-    Timer(const Duration(seconds: 4), () {
-      if (!mounted) return;
-      _updateStatus(orderId, 'Menuju Lokasi');
-      _showSnackbar('Teknisi sedang menuju lokasi Anda!');
-      
-      Timer(const Duration(seconds: 8), () {
-        if (!mounted) return;
-        _updateStatus(orderId, 'Sedang Bekerja');
-        _showSnackbar('Teknisi mulai melakukan pengerjaan.');
-        
-        Timer(const Duration(seconds: 10), () {
-          if (!mounted) return;
-          _updateStatus(orderId, 'Selesai');
-          _showSnackbar('Pekerjaan selesai! Terima kasih.');
-        });
-      });
-    });
-  }
-
-  void _updateStatus(String orderId, String status) {
-    setState(() {
-      for (var order in _orders) {
-        if (order['id'] == orderId) {
-          if (order['status'] == 'Dibatalkan') return;
-          order['status'] = status;
+      if (responseOrder.statusCode == 201) {
+        if (mounted) {
+          setState(() {
+            _currentIndex = 1; // Redirect to Activity tab
+          });
+          _fetchData();
         }
       }
-    });
+    } catch (e) {
+      _showSnackbar('Gagal membuat pesanan.');
+    }
   }
 
-  void _cancelOrder(String orderId) {
-    setState(() {
-      for (var order in _orders) {
-        if (order['id'] == orderId) {
-          order['status'] = 'Dibatalkan';
-          if (order['paymentMethod'] == 'gotupay') {
-            _walletBalance += order['total'];
-            _showSnackbar('Pesanan dibatalkan. Refund saldo ${formatRupiah((order['total'] as num).toDouble())} ditambahkan.');
-          } else {
-            _showSnackbar('Pesanan dibatalkan.');
-          }
-          break;
-        }
+  Future<void> _cancelOrder(String orderId) async {
+    try {
+      final order = _orders.firstWhere((o) => o['id'] == orderId);
+      final double total = (order['total'] as num).toDouble();
+      final bool isGotuPay = order['paymentMethod'] == 'gotupay';
+
+      final responseStatus = await http.patch(
+        Uri.parse('$apiUrl/orders/$orderId'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({'status': 'Dibatalkan'}),
+      );
+
+      if (isGotuPay) {
+        await http.post(
+          Uri.parse('$apiUrl/wallet/customer/topup'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({'amount': total}),
+        );
       }
-    });
+
+      if (responseStatus.statusCode == 200) {
+        if (isGotuPay) {
+          _showSnackbar('Pesanan dibatalkan. Refund saldo ${formatRupiah(total)} ditambahkan.');
+        } else {
+          _showSnackbar('Pesanan dibatalkan.');
+        }
+        _fetchData();
+      }
+    } catch (e) {
+      _showSnackbar('Gagal membatalkan pesanan.');
+    }
   }
 
   void _showSnackbar(String msg) {
@@ -644,11 +686,20 @@ class _MainLayoutPageState extends State<MainLayoutPage> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => QrisTopUpModal(
-        onTopUpSuccess: (amount) {
-          setState(() {
-            _walletBalance += amount;
-          });
-          _showSnackbar('Top Up Berhasil! ${formatRupiah(amount)} ditambahkan.');
+        onTopUpSuccess: (amount) async {
+          try {
+            final response = await http.post(
+              Uri.parse('$apiUrl/wallet/customer/topup'),
+              headers: {'Content-Type': 'application/json'},
+              body: json.encode({'amount': amount}),
+            );
+            if (response.statusCode == 200) {
+              _showSnackbar('Top Up Berhasil! ${formatRupiah(amount)} ditambahkan.');
+              _fetchData();
+            }
+          } catch (e) {
+            _showSnackbar('Top Up gagal diproses.');
+          }
         },
       ),
     );

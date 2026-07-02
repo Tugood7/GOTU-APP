@@ -1,0 +1,66 @@
+{
+  "orders": [
+    {
+      "id": "GT-102968",
+      "category": "cleaning",
+      "serviceName": "Layanan Jasa",
+      "subServiceName": "Pembersihan Kamar Mandi",
+      "price": 65000,
+      "total": 67000,
+      "address": "Pekanbaru, Riau",
+      "date": "Hari ini",
+      "status": "Sedang Bekerja",
+      "paymentMethod": "gotupay",
+      "mitra": "Siti",
+      "mitraAvatar": "👨‍🔧"
+    },
+    {
+      "id": "GT-849302",
+      "category": "elektronik",
+      "serviceName": "Servis Elektronik",
+      "subServiceName": "Cuci AC (1/2 - 2 PK)",
+      "price": 65000,
+      "total": 67000,
+      "address": "Jl. Merdeka No. 45, Jakarta Pusat",
+      "date": "3 hari yang lalu",
+      "status": "Selesai",
+      "mitra": "Budi Santoso",
+      "mitraAvatar": "👨‍🔧"
+    }
+  ],
+  "wallet": {
+    "customerBalance": 83000,
+    "mitraEarnings": 450000
+  },
+  "mitras": [
+    {
+      "name": "Budi Santoso",
+      "category": "elektronik",
+      "isOnline": true
+    },
+    {
+      "name": "Sitiiii",
+      "category": "cleaning",
+      "isOnline": true
+    },
+    {
+      "name": "soto",
+      "category": "tukang",
+      "isOnline": true
+    },
+    {
+      "name": "Siti",
+      "category": "cleaning",
+      "isOnline": true
+    }
+  ],
+  "complaints": [
+    {
+      "id": "CMP-8293",
+      "orderId": "GT-849302",
+      "clientName": "Bagus Fikri",
+      "issue": "Teknisi datang terlambat 20 menit dari jadwal.",
+      "status": "Selesai"
+    }
+  ]
+}

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'dart:async';
 
 void main() {
   runApp(const GoTuMitraApp());
@@ -33,51 +36,272 @@ class GoTuMitraApp extends StatelessWidget {
         useMaterial3: true,
         fontFamily: 'Outfit',
       ),
-      home: const MitraDashboardPage(),
+      home: const MitraAuthPage(),
       debugShowCheckedModeBanner: false,
     );
   }
 }
 
+class MitraAuthPage extends StatefulWidget {
+  const MitraAuthPage({super.key});
+
+  @override
+  State<MitraAuthPage> createState() => _MitraAuthPageState();
+}
+
+class _MitraAuthPageState extends State<MitraAuthPage> {
+  final _nameController = TextEditingController();
+  String _selectedCategory = 'cleaning';
+  bool _isLoading = false;
+
+  final List<Map<String, String>> _categories = [
+    {'id': 'cleaning', 'label': '🧹 Bersih-Bersih'},
+    {'id': 'elektronik', 'label': '👨‍🔧 Servis Elektronik'},
+    {'id': 'tukang', 'label': '🔨 Tukang Harian'},
+    {'id': 'kendaraan', 'label': '🚗 Servis Kendaraan'},
+  ];
+
+  Future<void> _handleRegister() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nama tidak boleh kosong')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final response = await http.post(
+        Uri.parse('http://192.168.32.58:3000/api/mitra/register'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'name': name,
+          'category': _selectedCategory,
+          'isOnline': true,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => MitraDashboardPage(
+              mitraName: name,
+              mitraCategory: _selectedCategory,
+            ),
+          ),
+        );
+      } else {
+        throw Exception('Gagal mendaftar');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Koneksi database gagal: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 40),
+              const Text(
+                'Mitra GoTu',
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0284C7),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Daftar atau masuk untuk menerima orderan sesuai keahlian Anda.',
+                style: TextStyle(color: Colors.grey, fontSize: 14),
+              ),
+              const SizedBox(height: 40),
+              const Text('Nama Lengkap', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _nameController,
+                decoration: InputDecoration(
+                  hintText: 'Contoh: Siti Aminah',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                ),
+              ),
+              const SizedBox(height: 24),
+              const Text('Kategori Keahlian', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                value: _selectedCategory,
+                decoration: InputDecoration(
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                ),
+                items: _categories.map((cat) {
+                  return DropdownMenuItem<String>(
+                    value: cat['id'],
+                    child: Text(cat['label']!),
+                  );
+                }).toList(),
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() {
+                      _selectedCategory = val;
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 40),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: _isLoading ? null : _handleRegister,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0284C7),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Text('Masuk / Daftar', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class MitraDashboardPage extends StatefulWidget {
-  const MitraDashboardPage({super.key});
+  final String mitraName;
+  final String mitraCategory;
+
+  const MitraDashboardPage({
+    super.key,
+    required this.mitraName,
+    required this.mitraCategory,
+  });
 
   @override
   State<MitraDashboardPage> createState() => _MitraDashboardPageState();
 }
 
 class _MitraDashboardPageState extends State<MitraDashboardPage> {
+  static const String apiUrl = 'http://192.168.32.58:3000/api';
+
   bool _isOnline = true;
   double _earnings = 450000;
   Map<String, dynamic>? _activeJob;
   List<Map<String, dynamic>> _completedJobs = [];
-
-  // Simulated Incoming Job request
   Map<String, dynamic>? _incomingRequest;
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
-    // Simulate a job request incoming after 6 seconds if online
-    _triggerIncomingRequest();
+    _fetchData();
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (timer) {
+      _fetchData();
+    });
   }
 
-  void _triggerIncomingRequest() {
-    Future.delayed(const Duration(seconds: 8), () {
-      if (!mounted) return;
-      if (_isOnline && _activeJob == null && _incomingRequest == null) {
-        setState(() {
-          _incomingRequest = {
-            'id': 'GT-923847',
-            'subServiceName': 'Reparasi AC Dingin/Bocor',
-            'price': 130000,
-            'clientName': 'Bagus Fikri',
-            'address': 'Jl. Merdeka No. 45, Jakarta Pusat',
-          };
-        });
-        _showNotification('Order Baru Masuk!');
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  String _getCategoryLabel(String category) {
+    switch (category) {
+      case 'cleaning':
+        return 'Bersih-Bersih';
+      case 'elektronik':
+        return 'Servis Elektronik';
+      case 'tukang':
+        return 'Tukang Harian';
+      case 'kendaraan':
+        return 'Servis Kendaraan';
+      default:
+        return category;
+    }
+  }
+
+  Future<void> _fetchData() async {
+    try {
+      final responseOrders = await http.get(Uri.parse('$apiUrl/orders'));
+      final responseWallet = await http.get(Uri.parse('$apiUrl/wallet'));
+
+      if (responseOrders.statusCode == 200 && responseWallet.statusCode == 200) {
+        final List<dynamic> ordersData = json.decode(responseOrders.body);
+        final Map<String, dynamic> walletData = json.decode(responseWallet.body);
+
+        if (mounted) {
+          setState(() {
+            _earnings = (walletData['mitraEarnings'] as num).toDouble();
+
+            _completedJobs = ordersData
+                .where((o) => o['mitra'] == widget.mitraName && o['status'] == 'Selesai')
+                .map((o) => Map<String, dynamic>.from(o))
+                .toList();
+
+            if (!_isOnline) {
+              _incomingRequest = null;
+              _activeJob = null;
+              return;
+            }
+
+            final activeJobs = ordersData
+                .where((o) =>
+                    o['mitra'] == widget.mitraName &&
+                    (o['status'] == 'Menuju Lokasi' || o['status'] == 'Sedang Bekerja'))
+                .map((o) => Map<String, dynamic>.from(o))
+                .toList();
+
+            if (activeJobs.isNotEmpty) {
+              _activeJob = activeJobs.first;
+              _incomingRequest = null;
+            } else {
+              _activeJob = null;
+              // Broadcast logic: look for order in "Mencari Mitra" matching Budi's category
+              final incomingJobs = ordersData
+                  .where((o) =>
+                      o['status'] == 'Mencari Mitra' &&
+                      o['category'] == widget.mitraCategory)
+                  .map((o) => Map<String, dynamic>.from(o))
+                  .toList();
+
+              if (incomingJobs.isNotEmpty) {
+                _incomingRequest = incomingJobs.first;
+              } else {
+                _incomingRequest = null;
+              }
+            }
+          });
+        }
       }
-    });
+    } catch (e) {
+      debugPrint('Error fetching data in Mitra: $e');
+    }
   }
 
   void _showNotification(String msg) {
@@ -90,52 +314,83 @@ class _MitraDashboardPageState extends State<MitraDashboardPage> {
     );
   }
 
-  void _acceptJob() {
-    setState(() {
-      _activeJob = {
-        ..._incomingRequest!,
-        'status': 'Menuju Lokasi',
-      };
-      _incomingRequest = null;
-    });
-    _showNotification('Pekerjaan Diterima!');
+  Future<void> _acceptJob() async {
+    if (_incomingRequest == null) return;
+    final String jobId = _incomingRequest!['id'];
+
+    try {
+      final response = await http.patch(
+        Uri.parse('$apiUrl/orders/$jobId'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'status': 'Menuju Lokasi',
+          'mitra': widget.mitraName,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        _showNotification('Pekerjaan Diterima!');
+        _fetchData();
+      }
+    } catch (e) {
+      _showNotification('Gagal menerima pekerjaan.');
+    }
   }
 
-  void _advanceJobStatus() {
+  Future<void> _advanceJobStatus() async {
     if (_activeJob == null) return;
-    setState(() {
+    final String jobId = _activeJob!['id'];
+    final double price = (_activeJob!['price'] as num).toDouble();
+
+    try {
       if (_activeJob!['status'] == 'Menuju Lokasi') {
-        _activeJob!['status'] = 'Sedang Bekerja';
-        _showNotification('Anda telah sampai di lokasi pengerjaan.');
+        final response = await http.patch(
+          Uri.parse('$apiUrl/orders/$jobId'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({'status': 'Sedang Bekerja'}),
+        );
+        if (response.statusCode == 200) {
+          _showNotification('Anda telah sampai di lokasi pengerjaan.');
+          _fetchData();
+        }
       } else if (_activeJob!['status'] == 'Sedang Bekerja') {
-        _activeJob!['status'] = 'Selesai';
-        _earnings += _activeJob!['price'];
-        _completedJobs.insert(0, {
-          'id': _activeJob!['id'],
-          'subServiceName': _activeJob!['subServiceName'],
-          'price': _activeJob!['price'],
-        });
-        _activeJob = null;
-        _showNotification('Pekerjaan selesai! Saldo pendapatan ditambahkan.');
-        // Trigger next incoming request in future
-        _triggerIncomingRequest();
+        final responseStatus = await http.patch(
+          Uri.parse('$apiUrl/orders/$jobId'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({'status': 'Selesai'}),
+        );
+
+        final responseWallet = await http.post(
+          Uri.parse('$apiUrl/wallet/mitra/add'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({'amount': price}),
+        );
+
+        if (responseStatus.statusCode == 200 && responseWallet.statusCode == 200) {
+          _showNotification('Pekerjaan selesai! Saldo pendapatan ditambahkan.');
+          setState(() {
+            _activeJob = null;
+          });
+          _fetchData();
+        }
       }
-    });
+    } catch (e) {
+      _showNotification('Gagal memperbarui status pengerjaan.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Dashboard Mitra GoTu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        title: Text(
+          'Mitra: ${widget.mitraName} (${_getCategoryLabel(widget.mitraCategory)})',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () {
-              if (_activeJob == null && _incomingRequest == null) {
-                _triggerIncomingRequest();
-              }
-            },
+            onPressed: _fetchData,
           )
         ],
       ),
@@ -159,7 +414,7 @@ class _MitraDashboardPageState extends State<MitraDashboardPage> {
                   if (!_isOnline) {
                     _incomingRequest = null;
                   } else {
-                    _triggerIncomingRequest();
+                    _fetchData();
                   }
                 });
               },
@@ -341,7 +596,7 @@ class _MitraDashboardPageState extends State<MitraDashboardPage> {
                     ),
                     child: ListTile(
                       title: Text(job['subServiceName'], style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                      subtitle: const Text('Selesai • Klien: Bagus Fikri', style: TextStyle(fontSize: 11)),
+                      subtitle: Text('Selesai • Klien: ${job['clientName'] ?? "Pelanggan GoTu"}', style: const TextStyle(fontSize: 11)),
                       trailing: Text('+Rp ${job['price']}', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
                     ),
                   );
